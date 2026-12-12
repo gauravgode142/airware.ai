@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AirAware — WHO 2021 Air Quality &amp; Safe-Outing Planner</title>
+  <meta name="description" content="Real-time air pollution monitor, peak-hour detector, interactive hotspot map, and safe-outing advisor powered by WHO 2021 Global Air Quality Guidelines." />
+  <meta name="theme-color" content="#0284c7" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/airaware-icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/airaware-icon.svg" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Leaflet Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin=""></script>
+
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="min-h-screen pb-24 md:pb-12 transition-colors duration-200">
+  <!-- Top Sticky Navigation & Search Bar -->
+  <header class="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5">
+        <img src="./icons/airaware-icon.svg" alt="AirAware logo" class="w-9 h-9 rounded-xl shadow-sm" />
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-lg tracking-tight text-slate-900 dark:text-white">AirAware</span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20">
+              WHO 2021 Scale
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-none mt-0.5">Safe-Outing &amp; Peak Pollution Monitor</p>
+        </div>
+      </div>
+
+      <!-- Desktop Nav Links -->
+      <nav aria-label="Primary sections" class="hidden lg:flex items-center gap-1 text-sm font-medium">
+        <a href="#overview" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Decision</a>
+        <a href="#pollutants" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">WHO Breakdown</a>
+        <a href="#map-section" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Hotspot Map</a>
+        <a href="#forecast-section" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">24h Forecast</a>
+        <a href="#advice-section" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Health &amp; Factors</a>
+      </nav>
+
+      <!-- Location Search & Controls -->
+      <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+        <div class="relative flex-1 sm:w-64">
+          <label for="city-search-input" class="sr-only">Search city or neighborhood</label>
+          <input
+            id="city-search-input"
+            type="search"
+            placeholder="Search any city (e.g. Tokyo)..."
+            autocomplete="off"
+            class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:bg-white dark:focus:bg-slate-900 transition"
+          />
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+          </svg>
+          <!-- Search Results Dropdown -->
+          <div id="search-results-dropdown" class="hidden absolute left-0 right-0 mt-1.5 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden z-50 max-h-72 overflow-y-auto thin-scroll"></div>
+        </div>
+
+        <button
+          id="geo-locate-btn"
+          type="button"
+          title="Use my current location"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0"
+        >
+          <svg class="w-4 h-4 text-sky-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3m10-10h-3M5 12H2m15 0a5 5 0 11-10 0 5 5 0 0110 0z" />
+          </svg>
+          <span class="hidden md:inline">Near Me</span>
+        </button>
+
+        <button
+          id="refresh-data-btn"
+          type="button"
+          title="Refresh air quality data"
+          class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0"
+        >
+          <svg id="refresh-icon" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          title="Toggle light/dark theme"
+          class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition shrink-0"
+        >
+          <svg id="theme-icon-sun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg id="theme-icon-moon" class="w-4 h-4 block dark:hidden text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+
+        <button
+          id="install-pwa-btn"
+          type="button"
+          class="hidden items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white transition shrink-0"
+        >
+          Install App
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick City Switcher Strip -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-2.5 flex items-center justify-between gap-3 overflow-x-auto thin-scroll">
+      <div id="quick-cities-bar" class="flex items-center gap-1.5 shrink-0"></div>
+      <div class="flex items-center gap-2 shrink-0 text-xs">
+        <span id="data-source-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+          Loading...
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-8">
+    <!-- 1. REAL-TIME "LEAVE HOME OR STAY INDOORS" HERO DECISION ENGINE -->
+    <section id="overview" class="space-y-4">
+      <!-- Health Sensitivity Profile Selector -->
+      <div class="surface-card rounded-2xl p-3 sm:p-4 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Health Sensitivity Profile</h2>
+          <p id="profile-description" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
+            Adjusts safe thresholds and departure advice for your health needs.
+          </p>
+        </div>
+        <div id="profile-selector" class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2" role="group" aria-label="Health Sensitivity Profile"></div>
+      </div>
+
+      <!-- Main Hero Status Card -->
+      <div id="hero-decision-card" class="rounded-3xl p-5 sm:p-7 border shadow-lg transition-all duration-300">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <!-- Left: Verdict + Location -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="hero-city-pill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/80 dark:bg-slate-900/60 text-slate-800 dark:text-slate-100 backdrop-blur">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span id="hero-city-name">Loading...</span>
+              </span>
+
+              <span id="hero-risk-band-pill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border">
+                —
+              </span>
+            </div>
+
+            <div class="flex items-start gap-4">
+              <div id="hero-verdict-icon" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center shrink-0 shadow-sm"></div>
+              <div>
+                <p class="text-xs font-bold uppercase tracking-wider opacity-80">Real-Time Guidance</p>
+                <h1 id="hero-verdict-title" class="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight leading-tight mt-0.5">
+                  Evaluating Air Quality...
+                </h1>
+                <p id="hero-verdict-subtitle" class="text-sm sm:text-base mt-1.5 opacity-90 leading-relaxed">
+                  Checking local pollutant levels against WHO 2021 guidelines.
+                </p>
+              </div>
+            </div>
+
+            <!-- Peak Status & Safest Window Badges -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div class="rounded-2xl p-3.5 bg-white/75 dark:bg-slate-900/55 backdrop-blur border border-black/5 dark:border-white/10">
+                <div class="flex items-center gap-2">
+                  <span id="peak-status-dot" class="w-2.5 h-2.5 rounded-full"></span>
+                  <span class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Current Peak Status</span>
+                </div>
+                <p id="current-peak-label" class="font-bold text-sm sm:text-base text-slate-900 dark:text-white mt-1">—</p>
+                <p id="current-peak-detail" class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">—</p>
+              </div>
+
+              <div class="rounded-2xl p-3.5 bg-white/75 dark:bg-slate-900/55 backdrop-blur border border-black/5 dark:border-white/10">
+                <div class="flex items-center gap-2">
+                  <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span class="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">Best Departure Window</span>
+                </div>
+                <p id="next-safest-window" class="font-bold text-sm sm:text-base text-slate-900 dark:text-white mt-1">—</p>
+                <p id="safest-window-note" class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">Calculated from 24-hr hourly model &amp; your profile</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Dominant Pollutant & Quick Key Metrics -->
+          <div class="lg:col-span-5 grid grid-cols-2 gap-3">
+            <div class="col-span-2 rounded-2xl p-4 bg-white/80 dark:bg-slate-900/65 backdrop-blur border border-black/5 dark:border-white/10 flex items-center justify-between gap-4">
+              <div>
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Primary Pollutant Driver</span>
+                <div class="flex items-baseline gap-2 mt-1">
+                  <span id="hero-dominant-name" class="text-2xl font-extrabold text-slate-900 dark:text-white">—</span>
+                  <span id="hero-dominant-value" class="text-sm font-semibold text-slate-600 dark:text-slate-300">—</span>
+                </div>
+                <p id="hero-dominant-who-note" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">WHO 24-hr guideline comparison</p>
+              </div>
+              <div class="text-right shrink-0">
+                <div id="hero-times-who" class="text-2xl sm:text-3xl font-black tracking-tight">—</div>
+                <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">WHO 2021 limit</div>
+              </div>
+            </div>
+
+            <div class="rounded-2xl p-3.5 bg-white/80 dark:bg-slate-900/65 backdrop-blur border border-black/5 dark:border-white/10">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">PM2.5 Now</span>
+              <div class="flex items-baseline gap-1 mt-1">
+                <span id="hero-pm25-val" class="text-xl font-bold text-slate-900 dark:text-white">—</span>
+                <span class="text-xs text-slate-500">µg/m³</span>
+              </div>
+              <span id="hero-pm25-who" class="text-xs font-semibold mt-0.5 inline-block">—</span>
+            </div>
+
+            <div class="rounded-2xl p-3.5 bg-white/80 dark:bg-slate-900/65 backdrop-blur border border-black/5 dark:border-white/10">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Wind Dispersion</span>
+              <div class="flex items-baseline gap-1 mt-1">
+                <span id="hero-wind-val" class="text-xl font-bold text-slate-900 dark:text-white">—</span>
+                <span class="text-xs text-slate-500">km/h</span>
+              </div>
+              <span id="hero-weather-summary" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 inline-block">—</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. WHO GLOBAL AIR QUALITY GUIDELINES (2021) BREAKDOWN -->
+    <section id="pollutants" class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">WHO 2021 Pollutant Breakdown</h2>
+          <p class="text-sm text-slate-600 dark:text-slate-400">
+            Measured strictly against World Health Organization 2021 Air Quality Guidelines (not generic AQI).
+          </p>
+        </div>
+        <!-- WHO 4-Tier Legend -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> ≤1× Within WHO
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 font-medium">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span> 1–2.5× Moderate
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-700 dark:text-rose-300 font-medium">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span> 2.5–5× High
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-700 dark:text-purple-300 font-medium">
+            <span class="w-2 h-2 rounded-full bg-purple-600"></span> &gt;5× Hazardous
+          </span>
+        </div>
+      </div>
+
+      <div id="pollutant-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- 3. INTERACTIVE POLLUTION HOTSPOT MAP -->
+    <section id="map-section" class="space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Interactive Pollution Hotspot Map</h2>
+          <p class="text-sm text-slate-600 dark:text-slate-400">
+            Click any monitoring zone to inspect live pollutant levels, WHO risk tier, and local pollution sources.
+          </p>
+        </div>
+
+        <!-- Map Filter Buttons -->
+        <div id="map-filter-group" class="inline-flex p-1 rounded-xl surface-muted border border-slate-200 dark:border-slate-700 self-start" role="group" aria-label="Filter map zones">
+          <button type="button" data-map-filter="all" class="map-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">All Zones</button>
+          <button type="button" data-map-filter="hotspots" class="map-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">High Pollution Hotspots</button>
+          <button type="button" data-map-filter="safe" class="map-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Safe Zones</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <!-- Map Canvas + WHO Overlay Legend -->
+        <div class="lg:col-span-7 surface-card rounded-2xl overflow-hidden shadow-sm relative flex flex-col">
+          <div id="pollution-map" class="w-full h-[380px] sm:h-[450px] lg:flex-1"></div>
+          <!-- Map Legend Bar -->
+          <div class="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50/90 dark:bg-slate-900/90">
+            <span class="font-semibold text-slate-700 dark:text-slate-300">WHO Hotspot Scale:</span>
+            <div class="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Safe (≤1×)</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Moderate (1–2.5×)</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> High (2.5–5×)</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span> Hazardous (&gt;5×)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Station Inspector & Ranked List -->
+        <div class="lg:col-span-5 flex flex-col gap-4">
+          <!-- Selected Hotspot Inspector -->
+          <div id="zone-inspector-card" class="surface-card rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">Zone Inspector</span>
+                <h3 id="inspector-name" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">Select a zone on map</h3>
+                <p id="inspector-type" class="text-xs text-slate-500 dark:text-slate-400">—</p>
+              </div>
+              <span id="inspector-band-pill" class="px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0">—</span>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2 text-center">
+              <div class="surface-muted rounded-xl p-2">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">PM2.5</div>
+                <div id="insp-pm25" class="text-sm font-bold text-slate-900 dark:text-white mt-0.5">—</div>
+              </div>
+              <div class="surface-muted rounded-xl p-2">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">PM10</div>
+                <div id="insp-pm10" class="text-sm font-bold text-slate-900 dark:text-white mt-0.5">—</div>
+              </div>
+              <div class="surface-muted rounded-xl p-2">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">NO₂</div>
+                <div id="insp-no2" class="text-sm font-bold text-slate-900 dark:text-white mt-0.5">—</div>
+              </div>
+              <div class="surface-muted rounded-xl p-2">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">O₃</div>
+                <div id="insp-o3" class="text-sm font-bold text-slate-900 dark:text-white mt-0.5">—</div>
+              </div>
+            </div>
+
+            <div class="rounded-xl surface-muted p-3 text-xs space-y-1">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold text-slate-700 dark:text-slate-300">Peak WHO Ratio:</span>
+                <span id="insp-who-ratio" class="font-bold text-slate-900 dark:text-white">—</span>
+              </div>
+              <p class="text-slate-600 dark:text-slate-400">
+                <span class="font-semibold text-slate-700 dark:text-slate-300">Likely Source:</span>
+                <span id="insp-source">—</span>
+              </p>
+            </div>
+          </div>
+
+          <!-- Ranked Most Polluted vs Cleanest Areas -->
+          <div class="surface-card rounded-2xl p-4 sm:p-5 shadow-sm flex-1 flex flex-col">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white">Nearby Area Rankings</h3>
+              <div class="inline-flex p-0.5 rounded-lg surface-muted border border-slate-200 dark:border-slate-700 text-xs">
+                <button type="button" data-rank-tab="polluted" class="rank-tab-btn px-2.5 py-1 rounded-md font-semibold transition">Most Polluted</button>
+                <button type="button" data-rank-tab="cleanest" class="rank-tab-btn px-2.5 py-1 rounded-md font-semibold transition">Cleanest Areas</button>
+              </div>
+            </div>
+            <div id="ranked-zones-list" class="space-y-2 max-h-64 overflow-y-auto thin-scroll pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. PEAK-TIME DETECTION, 24-HOUR FORECAST & "PLAN MY TRIP" -->
+    <section id="forecast-section" class="space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">24-Hour Predictive Forecast &amp; Peak Detection</h2>
+          <p class="text-sm text-slate-600 dark:text-slate-400">
+            Red shading marks peak pollution hours; green shading marks safe departure windows vs. the dashed WHO 2021 guideline.
+          </p>
+        </div>
+
+        <!-- Chart Metric Toggle -->
+        <div id="chart-metric-group" class="inline-flex flex-wrap p-1 rounded-xl surface-muted border border-slate-200 dark:border-slate-700 self-start" role="group" aria-label="Forecast pollutant view">
+          <button type="button" data-chart-mode="pm" class="chart-mode-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">PM2.5 &amp; PM10</button>
+          <button type="button" data-chart-mode="pm25" class="chart-mode-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">PM2.5 Only</button>
+          <button type="button" data-chart-mode="pm10" class="chart-mode-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">PM10 Only</button>
+          <button type="button" data-chart-mode="gases" class="chart-mode-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">NO₂ &amp; O₃</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Forecast Chart Card -->
+        <div class="lg:col-span-7 surface-card rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                <span class="w-3 h-3 rounded bg-rose-500/25 border border-rose-500/50"></span> Peak Pollution Window
+              </span>
+              <span class="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                <span class="w-3 h-3 rounded bg-emerald-500/20 border border-emerald-500/50"></span> Safe Departure Window
+              </span>
+            </div>
+            <span id="chart-guideline-note" class="font-semibold text-sky-600 dark:text-sky-400">Dashed line: WHO 2021 Guideline</span>
+          </div>
+
+          <div class="chart-box">
+            <canvas id="forecast-chart"></canvas>
+          </div>
+
+          <!-- Detected Peak & Safe Window Pills -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div class="rounded-xl p-3 bg-rose-500/10 border border-rose-500/20">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">Peak Pollution Hours</div>
+              <div id="forecast-peak-windows" class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 mt-1">—</div>
+            </div>
+            <div class="rounded-xl p-3 bg-emerald-500/10 border border-emerald-500/20">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Safe / Lowest Windows</div>
+              <div id="forecast-safe-windows" class="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 mt-1">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive "Plan My Trip" Time-Slot Checker -->
+        <div class="lg:col-span-5 surface-card rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">Trip Safety Checker</span>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white">Plan My Trip</h3>
+              </div>
+              <span id="trip-profile-tag" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/10 text-sky-700 dark:text-sky-300">General Public</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="trip-departure-select" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Departure Time</label>
+                <select id="trip-departure-select" class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"></select>
+              </div>
+              <div>
+                <label for="trip-duration-select" class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Outdoor Duration</label>
+                <select id="trip-duration-select" class="w-full px-3 py-2 rounded-xl text-sm border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white">
+                  <option value="1">Up to 1 hour (short errand)</option>
+                  <option value="2" selected>2 hours (commute / walk)</option>
+                  <option value="3">3 hours (outdoor outing)</option>
+                  <option value="4">4 hours (extended stay)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Trip Verdict Box -->
+          <div id="trip-result-box" class="rounded-2xl p-4 border space-y-3">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="text-[11px] font-bold uppercase tracking-wider opacity-80">Trip Slot Verdict</div>
+                <div id="trip-verdict-label" class="text-lg font-extrabold mt-0.5">—</div>
+                <div id="trip-time-summary" class="text-xs opacity-90 mt-0.5">—</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div id="trip-peak-ratio" class="text-xl font-black">—</div>
+                <div class="text-[11px] opacity-80">peak WHO limit</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="rounded-xl p-2 bg-white/70 dark:bg-slate-900/50">
+                <span class="opacity-75">Avg PM2.5:</span>
+                <strong id="trip-avg-pm25" class="ml-1">—</strong>
+              </div>
+              <div class="rounded-xl p-2 bg-white/70 dark:bg-slate-900/50">
+                <span class="opacity-75">Avg PM10:</span>
+                <strong id="trip-avg-pm10" class="ml-1">—</strong>
+              </div>
+            </div>
+
+            <div id="trip-better-slot" class="hidden rounded-xl p-2.5 bg-white/85 dark:bg-slate-900/70 border border-emerald-500/30 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <span class="font-bold text-emerald-700 dark:text-emerald-300">Safer option found:</span>
+                <span id="trip-better-slot-text" class="text-slate-700 dark:text-slate-200 ml-1">—</span>
+              </div>
+              <button id="trip-apply-better-btn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shrink-0 transition">
+                Use Slot
+              </button>
+            </div>
+          </div>
+
+          <!-- Dynamic Precaution Checklist -->
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Trip Precaution Checklist</h4>
+            <ul id="trip-checklist" class="space-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. POLLUTION FACTORS, HEALTH RISKS & ACTIONABLE GUIDANCE -->
+    <section id="advice-section" class="space-y-4">
+      <div>
+        <h2 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Why Air Quality Is Like This &amp; What To Do</h2>
+        <p class="text-sm text-slate-600 dark:text-slate-400">
+          Atmospheric dispersion, emission drivers, health risk summary, and practical protective actions.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left: Contributing Factors + Weather -->
+        <div class="lg:col-span-5 surface-card rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Contributing Factors</h3>
+            <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span id="factor-temp">—</span>
+              <span>·</span>
+              <span id="factor-humidity">—</span>
+            </div>
+          </div>
+          <div id="contributing-factors-list" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Right: Health Summary + 4 Practical Action Cards -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="surface-card rounded-2xl p-4 sm:p-5 shadow-sm">
+            <div class="flex items-center gap-2 mb-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+              <h3 class="text-base font-bold text-slate-900 dark:text-white">Health Risk Summary</h3>
+            </div>
+            <p id="health-risk-summary" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">—</p>
+          </div>
+
+          <div id="actionable-guidance-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 mt-10 pt-6 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-2">
+    <p>
+      <strong>AirAware</strong> · Evaluated strictly against <strong>WHO Global Air Quality Guidelines (2021)</strong> · Data via Open-Meteo with offline fallback.
+    </p>
+    <p id="last-updated-footer">Updated just now</p>
+  </footer>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav aria-label="Mobile navigation" class="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md pb-safe">
+    <div class="grid grid-cols-4 text-[11px] font-semibold">
+      <a href="#overview" class="flex flex-col items-center py-2 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400">
+        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+        Verdict
+      </a>
+      <a href="#map-section" class="flex flex-col items-center py-2 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400">
+        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+        </svg>
+        Map
+      </a>
+      <a href="#forecast-section" class="flex flex-col items-center py-2 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400">
+        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+        </svg>
+        Forecast
+      </a>
+      <a href="#advice-section" class="flex flex-col items-center py-2 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400">
+        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+        </svg>
+        Advice
+      </a>
+    </div>
+  </nav>
+
+  <!-- App Modules -->
+  <script src="./js/who-engine.js"></script>
+  <script src="./js/data-layer.js"></script>
+  <script src="./js/map-module.js"></script>
+  <script src="./js/chart-module.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
